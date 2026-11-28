@@ -4,6 +4,7 @@ plot_report.py: compact figures for reports.
 
     python3 scripts/postprocess/plot_report.py core  <label> ... --names N ... --out FILE.png
     python3 scripts/postprocess/plot_report.py nutr  <label> ... --names N ... --out FILE.png
+    python3 scripts/postprocess/plot_report.py onoff <off1> <on1> <off2> <on2> ... --names MESH1 MESH2 ... --out FILE.png
 
 core   core Cp_min, axial velocity and core radius against x/c, runs and
        experiment (same core definition as compare_runs.py).
@@ -90,17 +91,74 @@ def fig_nutr(labels, names, out):
     plt.close(fig)
 
 
+def fig_onoff(labels, names, out):
+    """Correction on vs off per mesh. labels = off1 on1 off2 on2 ...; names = one per mesh."""
+    pairs = list(zip(labels[0::2], labels[1::2]))
+    names = names[:len(pairs)]
+    exp, _ = experiment()
+    ramp = ["#08306b", "#2171b5", "#6baed6"][:len(pairs)]     # fine -> coarse
+    fig = plt.figure(figsize=(15, 9), constrained_layout=True)
+    gs = fig.add_gridspec(2, len(pairs), height_ratios=[1, 1])
+    top = [fig.add_subplot(gs[0, j]) for j in range(len(pairs))]
+    for ax in top[1:]:
+        ax.sharey(top[0])
+    bot = fig.add_subplot(gs[1, :])
+    for j, ((off, on), nm) in enumerate(zip(pairs, names)):
+        a = pd.read_csv(RUNS / off / "core_metrics.csv")
+        b = pd.read_csv(RUNS / on / "core_metrics.csv")
+        wake = a["x_c"] > 0.8
+        cells = a.loc[wake, "cells_across_core"]
+        dx = a.loc[wake, "cell_size_core"].max() * 1000
+        ax = top[j]
+        ax.plot(exp["x_c"], exp["cp_min"], "o-", color="k", lw=1.5, ms=4, label="Experiment")
+        ax.plot(a["x_c"], a["cp_min"], "s--", color="0.45", lw=2, ms=5, label="SST (off)")
+        ax.plot(b["x_c"], b["cp_min"], "o-", color=ramp[j], lw=2, ms=5, label="SST-RC (on)")
+        ax.fill_between(a["x_c"], a["cp_min"], b["cp_min"], color=ramp[j], alpha=0.15, lw=0)
+        ax.set_title(f"{nm}: core cells {dx:.1f} mm in the wake\n"
+                     f"{cells.min():.0f}–{cells.max():.0f} cells across the core", fontsize=11)
+        ax.axvline(0.739, color="0.6", ls=":", lw=1)
+        ax.set_xlabel("x / c")
+        ax.grid(alpha=0.25)
+        gain = a["cp_min"] - b["cp_min"]
+        bot.plot(a["x_c"], gain, "o-", color=ramp[j], lw=2, ms=6, label=nm)
+        bot.annotate(f"{nm}  {gain.iloc[-1]:.2f}", (a["x_c"].iloc[-1], gain.iloc[-1]),
+                     xytext=(8, 0), textcoords="offset points", va="center",
+                     fontsize=10, color="0.15")
+    top[0].invert_yaxis()
+    top[0].set_ylabel("core $C_{p,\\min}$  (more negative = stronger vortex)")
+    h, l = top[0].get_legend_handles_labels()
+    for ax in top[1:]:
+        h2, l2 = ax.get_legend_handles_labels()
+        h.append(h2[2]); l.append(f"SST-RC (on), {names[top.index(ax)]}")
+    l[2] = f"SST-RC (on), {names[0]}"
+    fig.legend(h, l, loc="outside upper center", ncol=len(h), fontsize=10, frameon=False)
+    for ax in top[1:]:
+        plt.setp(ax.get_yticklabels(), visible=False)
+    bot.axhline(0, color="0.3", lw=1)
+    bot.axvline(0.739, color="0.6", ls=":", lw=1)
+    bot.text(0.745, 0.95, "TE", transform=bot.get_xaxis_transform(), color="0.4", va="top")
+    bot.set_xlim(right=1.62)
+    bot.set_xlabel("x / c")
+    bot.set_ylabel("SST-RC gain:  $C_{p,\\min}$(SST) − $C_{p,\\min}$(SST-RC)")
+    bot.set_title("What the correction adds to the core suction, per mesh "
+                  "(0 = no effect)", fontsize=11)
+    bot.grid(alpha=0.25)
+    bot.legend(fontsize=9, loc="upper left")
+    fig.savefig(out, dpi=150)
+    plt.close(fig)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("kind", choices=["core", "nutr"])
+    ap.add_argument("kind", choices=["core", "nutr", "onoff"])
     ap.add_argument("labels", nargs="+")
     ap.add_argument("--names", nargs="+", default=None)
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
     names = a.names or a.labels
     a.out.parent.mkdir(parents=True, exist_ok=True)
-    {"core": fig_core, "nutr": fig_nutr}[a.kind](a.labels, names, a.out)
+    {"core": fig_core, "nutr": fig_nutr, "onoff": fig_onoff}[a.kind](a.labels, names, a.out)
     print(f"written: {a.out}")
 
 

@@ -45,6 +45,9 @@ def read_dat(files):
     """Join OpenFOAM .dat files of several restarts; later files win."""
     frames = []
     for f in files:
+        if f.stat().st_size == 0:      # empty zone (slab thinner than the cells)
+            print(f"skipped (empty): {f}")
+            continue
         header = None
         with open(f) as fh:
             for line in fh:

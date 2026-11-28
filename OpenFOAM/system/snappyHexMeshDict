@@ -44,6 +44,18 @@ FoamFile
 //
 // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
 
+// ---- Vortex/wake refinement levels -----------------------------------------
+// Medium mesh: 7 / 6 / 5 / 4. The mesh-coarsening study lowers all four by
+// one level per step (wing surface, prism layers and the near-wing distance
+// refinement are unchanged, so only the transport of the vortex changes):
+//     medium      7 6 5 4
+//     coarse1     6 5 4 3
+//     coarse2     5 4 3 3     (wakeSheet then equals nearField)
+vortexCoreLevel   7;
+vortexInnerLevel  6;
+vortexOuterLevel  5;
+wakeSheetLevel    4;
+
 castellatedMesh true;
 snap            true;
 addLayers       true;
@@ -226,16 +238,16 @@ castellatedMeshControls
             levels ((0.040 5) (0.120 4));
         }
 
-        vortexCoreFormation  { mode inside; levels ((1E15 7)); }
-        vortexCoreAft        { mode inside; levels ((1E15 7)); }
-        vortexCoreNearWake   { mode inside; levels ((1E15 7)); }
+        vortexCoreFormation  { mode inside; levels ((1E15 $vortexCoreLevel)); }
+        vortexCoreAft        { mode inside; levels ((1E15 $vortexCoreLevel)); }
+        vortexCoreNearWake   { mode inside; levels ((1E15 $vortexCoreLevel)); }
 
-        vortexInnerWing      { mode inside; levels ((1E15 6)); }
-        vortexInnerWake      { mode inside; levels ((1E15 6)); }
+        vortexInnerWing      { mode inside; levels ((1E15 $vortexInnerLevel)); }
+        vortexInnerWake      { mode inside; levels ((1E15 $vortexInnerLevel)); }
 
-        vortexOuter          { mode inside; levels ((1E15 5)); }
+        vortexOuter          { mode inside; levels ((1E15 $vortexOuterLevel)); }
 
-        wakeSheet            { mode inside; levels ((1E15 4)); }
+        wakeSheet            { mode inside; levels ((1E15 $wakeSheetLevel)); }
 
         nearField            { mode inside; levels ((1E15 3)); }
     }
